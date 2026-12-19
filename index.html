@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="EZ Swing">
   <meta name="theme-color" content="#16181d">
   <title>EZ Swing</title>
-  <link rel="stylesheet" href="./app.css?v=15">
+  <link rel="stylesheet" href="./app.css?v=16">
   <link rel="manifest" href="./manifest.webmanifest">
   <style>
     body { padding-bottom: 32px; }
@@ -76,7 +76,16 @@
     .folder img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #000; }
     .clip { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
     #athlete-box { margin-top: 12px; }
-    #athlete-box[hidden], #coach[hidden], #library[hidden] { display: none; }
+    #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden] { display: none; }
+    #compare-form { display: grid; gap: 8px; margin-top: 10px; }
+    #compare-go { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    .side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .compare-col { min-width: 0; }
+    .compare-col video { width: 100%; border-radius: 8px; background: #000; }
+    .compare-col h3 { margin: 8px 0 4px; font-size: 15px; }
+    .compare-col p { margin: 4px 0; font-size: 12px; color: var(--muted); }
+    .compare-col .in-range { color: #8ee0a8; }
+    .compare-col .off { color: #c5ccd6; }
   </style>
 </head>
 <body>
@@ -149,9 +158,36 @@
       <h2>Athletes</h2>
       <p class="hint">Videos stay on this phone, in a folder for each athlete. The face match is a helper. Check the name, especially on an open-side clip where the face is sideways.</p>
       <div id="folders"></div>
+      <h2>Compare dates</h2>
+      <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
+      <form id="compare-form">
+        <label>Athlete
+          <select id="compare-athlete"></select>
+        </label>
+        <label>First date
+          <input id="compare-a" type="date">
+        </label>
+        <label>Second date
+          <input id="compare-b" type="date">
+        </label>
+        <button type="submit" id="compare-go">Compare</button>
+      </form>
+      <p id="compare-verdict" class="plain"></p>
+      <div class="side-by-side" id="compare-view" hidden>
+        <div class="compare-col">
+          <h3 id="compare-left-title"></h3>
+          <video id="compare-left" playsinline controls></video>
+          <div id="compare-left-nums"></div>
+        </div>
+        <div class="compare-col">
+          <h3 id="compare-right-title"></h3>
+          <video id="compare-right" playsinline controls></video>
+          <div id="compare-right-nums"></div>
+        </div>
+      </div>
     </section>
   </main>
-  <script type="module" src="./phone.js?v=20"></script>
+  <script type="module" src="./phone.js?v=21"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});

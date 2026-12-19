@@ -3,6 +3,7 @@ import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
 import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
 import { athletes, clipsFor, newId, saveAthlete, saveClip } from "./library.js";
+import { bestOnDay, dayKey, labelDay, verdict } from "./compare.js";
 
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -600,7 +601,62 @@ async function renderLibrary() {
   root.querySelectorAll("button[data-clip]").forEach((button) => {
     button.addEventListener("click", () => openSaved(button.dataset.clip, saved));
   });
+  await fillCompare(saved);
 }
+
+async function fillCompare(saved) {
+  const select = document.querySelector("#compare-athlete");
+  const current = select.value;
+  select.innerHTML = saved.map((athlete) => `<option value="${athlete.id}">${athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</option>`).join("");
+  if (saved.some((athlete) => athlete.id === current)) select.value = current;
+  const athleteId = select.value;
+  if (!athleteId) return;
+  const clips = await clipsFor(athleteId);
+  const days = [...new Set(clips.map((clip) => dayKey(clip.created)))].sort();
+  if (days.length) {
+    document.querySelector("#compare-b").value = days[days.length - 1];
+    document.querySelector("#compare-a").value = days[Math.max(0, days.length - 2)];
+  }
+}
+
+function showSide(prefix, key, picked) {
+  document.querySelector(`#compare-${prefix}-title`).textContent = picked
+    ? `${labelDay(key)} · ${picked.result.score} pts`
+    : labelDay(key);
+  const video = document.querySelector(`#compare-${prefix}`);
+  const nums = document.querySelector(`#compare-${prefix}-nums`);
+  if (!picked) {
+    video.removeAttribute("src");
+    nums.innerHTML = "<p>No swing saved on this date.</p>";
+    return;
+  }
+  video.src = URL.createObjectURL(picked.clip.video);
+  nums.innerHTML = picked.result.rows.map((row) => `<p class="${row.mark.replace(" ", "-")}">${row.name}: ${row.mark}</p>`).join("");
+}
+
+document.querySelector("#compare-athlete").addEventListener("change", async () => {
+  const saved = await athletes();
+  await fillCompare(saved);
+});
+
+document.querySelector("#compare-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const athleteId = document.querySelector("#compare-athlete").value;
+  const leftKey = document.querySelector("#compare-a").value;
+  const rightKey = document.querySelector("#compare-b").value;
+  const verdictLine = document.querySelector("#compare-verdict");
+  if (!athleteId || !leftKey || !rightKey) {
+    verdictLine.textContent = "Pick an athlete and two dates.";
+    return;
+  }
+  const clips = await clipsFor(athleteId);
+  const left = bestOnDay(clips, leftKey);
+  const right = bestOnDay(clips, rightKey);
+  verdictLine.textContent = verdict(leftKey, left, rightKey, right);
+  document.querySelector("#compare-view").hidden = false;
+  showSide("left", leftKey, left);
+  showSide("right", rightKey, right);
+});
 
 async function openSaved(clipId, saved) {
   for (const athlete of saved) {
