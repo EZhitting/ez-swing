@@ -79,8 +79,28 @@
     .clip .delete { background: #2c333d; color: #f4f4f4; }
     #athlete-box { margin-top: 12px; }
     #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden] { display: none; }
-    #compare-form { display: grid; gap: 8px; margin-top: 10px; }
-    #compare-go { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    #compare-form, #grok-key-row { display: grid; gap: 8px; margin-top: 10px; }
+    #compare-go, #grok-save, #grok-refresh, #grok-copy, #grok-send { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    #grok-context {
+      width: 100%;
+      min-height: 120px;
+      margin-top: 8px;
+      font: inherit;
+      color: var(--ink);
+      background: #16181d;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    #grok-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    #grok-log { display: grid; gap: 8px; margin-top: 12px; }
+    #grok-log p { margin: 0; padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; }
+    #grok-log .you { background: #16181d; }
+    #grok-log .grok { background: #2c333d; }
+    #grok-form { display: flex; gap: 8px; margin-top: 10px; }
+    #grok-form input { flex: 1; }
+    #grok-status { margin-top: 8px; }
+    #grok-status.error { color: #c5ccd6; }
     .side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .compare-col { min-width: 0; }
     .compare-col video { width: 100%; border-radius: 8px; background: #000; }
@@ -99,38 +119,6 @@
     <p class="lede">Runs on this phone. Record a swing, or pick one from Photos. The numbers stay here.</p>
   </header>
   <main>
-    <section class="results" id="library">
-      <h2>Athletes</h2>
-      <p class="hint">These folders stay on this phone. Open a swing, delete a video, or compare two dates.</p>
-      <div id="folders"></div>
-      <h2>Compare dates</h2>
-      <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
-      <form id="compare-form">
-        <label>Athlete
-          <select id="compare-athlete"></select>
-        </label>
-        <label>First date
-          <input id="compare-a" type="date">
-        </label>
-        <label>Second date
-          <input id="compare-b" type="date">
-        </label>
-        <button type="submit" id="compare-go">Compare</button>
-      </form>
-      <p id="compare-verdict" class="plain"></p>
-      <div class="side-by-side" id="compare-view" hidden>
-        <div class="compare-col">
-          <h3 id="compare-left-title"></h3>
-          <video id="compare-left" playsinline controls></video>
-          <div id="compare-left-nums"></div>
-        </div>
-        <div class="compare-col">
-          <h3 id="compare-right-title"></h3>
-          <video id="compare-right" playsinline controls></video>
-          <div id="compare-right-nums"></div>
-        </div>
-      </div>
-    </section>
     <section class="setup">
       <div class="grid">
         <label>Hitter
@@ -188,10 +176,64 @@
         <p id="answer" class="plain"></p>
       </section>
     </section>
+    <section class="results" id="library">
+      <h2>Athletes</h2>
+      <p class="hint">These folders stay on this phone. Open a swing, delete a video, or compare two dates.</p>
+      <div id="folders"></div>
+      <h2>Compare dates</h2>
+      <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
+      <form id="compare-form">
+        <label>Athlete
+          <select id="compare-athlete"></select>
+        </label>
+        <label>First date
+          <input id="compare-a" type="date">
+        </label>
+        <label>Second date
+          <input id="compare-b" type="date">
+        </label>
+        <button type="submit" id="compare-go">Compare</button>
+      </form>
+      <p id="compare-verdict" class="plain"></p>
+      <div class="side-by-side" id="compare-view" hidden>
+        <div class="compare-col">
+          <h3 id="compare-left-title"></h3>
+          <video id="compare-left" playsinline controls></video>
+          <div id="compare-left-nums"></div>
+        </div>
+        <div class="compare-col">
+          <h3 id="compare-right-title"></h3>
+          <video id="compare-right" playsinline controls></video>
+          <div id="compare-right-nums"></div>
+        </div>
+      </div>
+      <h2>Talk to Grok</h2>
+      <p class="hint">Give Grok the swing, the athlete, and anything else you want it to know. Then ask a question.</p>
+      <label>Context
+        <textarea id="grok-context" maxlength="4000" placeholder="This swing, this athlete, or anything else Grok should know."></textarea>
+      </label>
+      <div id="grok-actions">
+        <button type="button" id="grok-refresh">Use this swing and athlete</button>
+        <button type="button" id="grok-copy">Copy context</button>
+      </div>
+      <form id="grok-key-row">
+        <label>Grok API key
+          <input id="grok-key" type="password" autocomplete="off" placeholder="Stays on this phone">
+        </label>
+        <button type="submit" id="grok-save">Save key</button>
+      </form>
+      <p class="hint">The key stays on this phone. Get one at console.x.ai if you do not have it yet.</p>
+      <div id="grok-log"></div>
+      <form id="grok-form">
+        <input id="grok-question" type="text" maxlength="400" placeholder="Ask Grok about this swing">
+        <button type="submit" id="grok-send">Send</button>
+      </form>
+      <p id="grok-status" class="plain"></p>
+    </section>
   </main>
   <script>
     (async () => {
-      const version = "23";
+      const version = "24";
       if (localStorage.getItem("ez-swing-version") === version) return;
       localStorage.setItem("ez-swing-version", version);
       if (!("serviceWorker" in navigator)) return;
@@ -204,7 +246,7 @@
       if (regs.length) location.reload();
     })();
   </script>
-  <script type="module" src="./phone.js?v=23"></script>
+  <script type="module" src="./phone.js?v=24"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});
