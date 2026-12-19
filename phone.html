@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="EZ Swing">
-  <meta name="theme-color" content="#101010">
+  <meta name="theme-color" content="#16181d">
   <title>EZ Swing</title>
-  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./app.css?v=14">
   <link rel="manifest" href="./manifest.webmanifest">
   <style>
     body { padding-bottom: 32px; }
@@ -33,7 +33,7 @@
       opacity: 0;
       font-size: 16px;
     }
-    .file-btn { background: #101010; color: var(--ink); border: 1px solid var(--line); }
+    .file-btn { background: #16181d; color: var(--ink); border: 1px solid var(--line); }
     .stage { margin-top: 12px; }
     .frame { position: relative; width: 100%; }
     .frame video {
@@ -120,7 +120,7 @@
       <div id="ranges"></div>
     </section>
   </main>
-  <script type="module" src="./phone.js?v=13"></script>
+  <script type="module" src="./phone.js?v=14"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});

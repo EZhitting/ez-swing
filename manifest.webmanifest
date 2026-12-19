@@ -3,6 +3,6 @@
   "short_name": "EZ Swing",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#101010",
-  "theme_color": "#101010"
+  "background_color": "#16181d",
+  "theme_color": "#16181d"
 }

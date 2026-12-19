@@ -374,16 +374,16 @@ function drawBox(ctx, lines) {
   const y0 = margin;
   ctx.fillStyle = "rgba(8, 8, 8, 0.82)";
   ctx.fillRect(x0, y0, boxW, boxH);
-  ctx.strokeStyle = "#ff5a1f";
+  ctx.strokeStyle = "#3d8bfd";
   ctx.lineWidth = Math.max(2, 2 * scale);
   ctx.strokeRect(x0, y0, boxW, boxH);
   lines.forEach((line, i) => {
     const text = typeof line === "string" ? line : line.text;
     const y = y0 + margin + (i + 0.8) * lineH;
-    ctx.fillStyle = i === 0 || i === lines.length - 1 ? "#ff5a1f" : "#f4f4f4";
+    ctx.fillStyle = i === 0 || i === lines.length - 1 ? "#3d8bfd" : "#f4f4f4";
     ctx.fillText(text, x0 + margin, y);
     if (line && line.mark) {
-      ctx.fillStyle = line.ok ? "#3ddc84" : "#ffb4a2";
+      ctx.fillStyle = line.ok ? "#3ddc84" : "#c5ccd6";
       ctx.fillText(`  ${line.mark}`, x0 + margin + ctx.measureText(text).width, y);
     }
   });
@@ -396,12 +396,12 @@ function paintFrame() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const index = frameAt(playback.currentTime || 0);
   const { tracks, series, events, px, fps, metrics } = drawing;
-  drawTrail(ctx, tracks.headX, tracks.headY, index, events.first, "#ff5a1f");
+  drawTrail(ctx, tracks.headX, tracks.headY, index, events.first, "#3d8bfd");
   drawTrail(ctx, tracks.beltX, tracks.beltY, index, events.first, "#f5f5f5");
-  drawTrail(ctx, tracks.heelX, tracks.heelY, index, events.first, "#ff5a1f");
-  drawDot(ctx, tracks.headX[index], tracks.headY[index], "#ff5a1f");
+  drawTrail(ctx, tracks.heelX, tracks.heelY, index, events.first, "#3d8bfd");
+  drawDot(ctx, tracks.headX[index], tracks.headY[index], "#3d8bfd");
   drawDot(ctx, tracks.beltX[index], tracks.beltY[index], "#f5f5f5");
-  drawDot(ctx, tracks.heelX[index], tracks.heelY[index], "#ff5a1f");
+  drawDot(ctx, tracks.heelX[index], tracks.heelY[index], "#3d8bfd");
   const headOrigin = originAt(series.head, events);
   const beltOrigin = originAt(series.belt, events);
   const footOrigin = originAt(series.foot, events);

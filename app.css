@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
-  --bg: #101010;
-  --card: #181818;
+  --bg: #16181d;
+  --card: #22262e;
   --ink: #f4f4f4;
-  --muted: #a3a3a3;
-  --line: #2c2c2c;
-  --orange: #ff5a1f;
-  --orange-ink: #1a0c06;
+  --muted: #9aa3ad;
+  --line: #3c4450;
+  --orange: #3d8bfd;
+  --orange-ink: #f7f9fc;
 }
 
 * { box-sizing: border-box; }
@@ -89,7 +89,7 @@ label {
 input, select, button {
   font: inherit;
   color: var(--ink);
-  background: #101010;
+  background: #16181d;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
@@ -158,7 +158,7 @@ button.text {
 input[type="range"] { width: 100%; margin-top: 8px; }
 
 .status { min-height: 1.4em; color: var(--muted); }
-.status.error { color: #ffb4a2; }
+.status.error { color: #c5ccd6; }
 
 .players {
   display: grid;
@@ -225,8 +225,8 @@ h2 { font-size: 18px; margin: 18px 0 8px; }
 }
 
 .in-range .pill { background: #14301f; color: #8ee0a8; }
-.close .pill { background: #3a2a12; color: #ffc27a; }
-.off .pill { background: #3a1612; color: #ffb4a2; }
+.close .pill { background: #2c333d; color: #d5dbe3; }
+.off .pill { background: #2a3038; color: #c5ccd6; }
 .no-number .pill { background: #2a2a2a; color: var(--muted); }
 
 .plain { margin: 8px 0; color: var(--muted); }
