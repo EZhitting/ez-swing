@@ -4,7 +4,7 @@ import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
 import { athletes, clipsFor, deleteClip, newId, saveAthlete, saveClip } from "./library.js";
 import { bestOnDay, dayKey, labelDay, verdict } from "./compare.js";
-import { askGrok, readKey, saveKey } from "./grok.js?v=25";
+import { askGrok, checkKey, cleanKey, readKey, saveKey } from "./grok.js?v=26";
 
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -694,18 +694,36 @@ function setGrokStatus(text, isError = false) {
   line.classList.toggle("error", isError);
 }
 
+function setKeyStatus(text, isError = false) {
+  const line = document.querySelector("#grok-key-status");
+  line.textContent = text;
+  line.classList.toggle("error", isError);
+}
+
 function addGrokLine(kind, text) {
   const log = document.querySelector("#grok-log");
   log.insertAdjacentHTML("beforeend", `<p class="${kind}">${escapeHtml(text)}</p>`);
   log.lastElementChild.scrollIntoView({ block: "nearest" });
 }
 
-document.querySelector("#grok-key-row").addEventListener("submit", (event) => {
+document.querySelector("#grok-key-row").addEventListener("submit", async (event) => {
   event.preventDefault();
   const field = document.querySelector("#grok-key");
-  saveKey(field.value);
+  const typed = cleanKey(field.value);
+  const key = typed || readKey();
+  if (!key) {
+    setKeyStatus("Paste the API key first, then tap Save key.", true);
+    return;
+  }
+  saveKey(key);
   field.value = "";
-  setGrokStatus(readKey() ? "Key saved on this phone." : "Key cleared.");
+  setKeyStatus("Checking the key with Grok…");
+  try {
+    await checkKey(key);
+    setKeyStatus("Grok accepted the key. You can chat now.");
+  } catch (error) {
+    setKeyStatus(error.message || "Grok did not accept that key.", true);
+  }
 });
 
 document.querySelector("#grok-form").addEventListener("submit", async (event) => {
@@ -736,7 +754,7 @@ document.querySelector("#grok-form").addEventListener("submit", async (event) =>
   grokBusy = false;
 });
 
-if (readKey()) setGrokStatus("Grok key is saved on this phone.");
+if (readKey()) setKeyStatus("A key is saved on this phone. Tap Save key to check it.");
 
 async function openSaved(clipId, saved) {
   for (const athlete of saved) {

@@ -87,8 +87,8 @@
     #grok-log .grok { background: #2c333d; }
     #grok-form { display: flex; gap: 8px; margin-top: 10px; }
     #grok-form input { flex: 1; }
-    #grok-status { margin-top: 8px; }
-    #grok-status.error { color: #c5ccd6; }
+    #grok-status, #grok-key-status { margin-top: 8px; }
+    #grok-status.error, #grok-key-status.error { color: #c5ccd6; }
     .side-by-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .compare-col { min-width: 0; }
     .compare-col video { width: 100%; border-radius: 8px; background: #000; }
@@ -199,11 +199,12 @@
       <p class="hint">Tell Grok the context yourself, then ask.</p>
       <form id="grok-key-row">
         <label>Grok API key
-          <input id="grok-key" type="password" autocomplete="off" placeholder="Stays on this phone">
+          <input id="grok-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the key from console.x.ai">
         </label>
         <button type="submit" id="grok-save">Save key</button>
       </form>
-      <p class="hint">The key stays on this phone. Get one at console.x.ai if you do not have it yet.</p>
+      <p id="grok-key-status" class="plain"></p>
+      <p class="hint">Use an API key from console.x.ai. A Grok app login is not the key. The key stays on this phone.</p>
       <div id="grok-log"></div>
       <form id="grok-form">
         <input id="grok-question" type="text" maxlength="2000" placeholder="Tell Grok the context, then ask">
@@ -214,7 +215,7 @@
   </main>
   <script>
     (async () => {
-      const version = "25";
+      const version = "26";
       if (localStorage.getItem("ez-swing-version") === version) return;
       localStorage.setItem("ez-swing-version", version);
       if (!("serviceWorker" in navigator)) return;
@@ -227,7 +228,7 @@
       if (regs.length) location.reload();
     })();
   </script>
-  <script type="module" src="./phone.js?v=25"></script>
+  <script type="module" src="./phone.js?v=26"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});

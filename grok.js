@@ -4,13 +4,34 @@ export function readKey() {
   return localStorage.getItem(KEY) || "";
 }
 
+export function cleanKey(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^Bearer\s+/i, "")
+    .replace(/^["']|["']$/g, "")
+    .trim();
+}
+
 export function saveKey(value) {
-  const key = String(value || "").trim();
+  const key = cleanKey(value);
   if (key) localStorage.setItem(KEY, key);
   else localStorage.removeItem(KEY);
+  return key;
+}
+
+export async function checkKey(key) {
+  const response = await fetch("https://api.x.ai/v1/models", {
+    headers: { Authorization: `Bearer ${key}` },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data.error && (data.error.message || data.error);
+    throw new Error(detail || "Grok did not accept that key.");
+  }
 }
 
 export async function askGrok(key, history, question) {
+  key = cleanKey(key);
   const messages = [
     {
       role: "system",
