@@ -1,0 +1,502 @@
+import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.js";
+import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
+
+const status = document.querySelector("#status");
+const results = document.querySelector("#results");
+const playback = document.querySelector("#playback");
+const canvas = document.querySelector("#overlay");
+const stage = document.querySelector("#stage");
+const recordButton = document.querySelector("#record");
+
+let landmarker = null;
+let currentUrl = null;
+let drawing = null;
+
+function setStatus(text, isError = false) {
+  status.textContent = text;
+  status.classList.toggle("error", isError);
+}
+
+function card(line) {
+  const safe = String(line).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const match = safe.match(/^(.+?) — (in range|close|off|no number)\.?\s*(.*)$/i);
+  if (!match) return `<p class="plain">${safe}</p>`;
+  const kind = match[2].toLowerCase().replace(" ", "-");
+  return `<article class="score ${kind}"><header><strong>${match[1]}</strong><span class="pill">${match[2]}</span></header><p>${match[3]}</p></article>`;
+}
+
+function show(metrics) {
+  results.hidden = false;
+  document.querySelector("#read").innerHTML = looks(metrics).map(card).join("");
+  document.querySelector("#ranges").innerHTML = rangeLines(metrics).map(card).join("");
+  stage.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function model() {
+  if (landmarker) return landmarker;
+  setStatus("Loading the pose model…");
+  const files = await FilesetResolver.forVisionTasks(new URL("./vendor", import.meta.url).href);
+  const options = {
+    baseOptions: {
+      modelAssetPath: new URL("./vendor/pose_landmarker_lite.task", import.meta.url).href,
+    },
+    runningMode: "VIDEO",
+    numPoses: 1,
+  };
+  try {
+    landmarker = await PoseLandmarker.createFromOptions(files, { ...options, baseOptions: { ...options.baseOptions, delegate: "GPU" } });
+  } catch {
+    landmarker = await PoseLandmarker.createFromOptions(files, { ...options, baseOptions: { ...options.baseOptions, delegate: "CPU" } });
+  }
+  return landmarker;
+}
+
+function point(landmarks, index, width, height) {
+  const mark = landmarks && landmarks[index];
+  if (!mark) return [Number.NaN, Number.NaN];
+  return [mark.x * width, mark.y * height];
+}
+
+function push(list, value) {
+  list.push(Number.isFinite(value) ? value : Number.NaN);
+}
+
+async function framesFrom(video) {
+  const pose = await model();
+  const width = video.videoWidth || 720;
+  const height = video.videoHeight || 1280;
+  const tracks = {
+    headX: [], headY: [], beltX: [], beltY: [], heelX: [], heelY: [], handX: [], handY: [],
+    noseY: [], shoulderX: [], shoulderY: [], hipX: [], hipY: [], kneeX: [], kneeY: [], wristX: [], wristY: [],
+    times: [],
+  };
+  const lead = document.querySelector("#hand").value === "L"
+    ? { ear: 8, shoulder: 12, wrist: 16, hip: 24, knee: 26, heel: 30, otherHip: 23, otherShoulder: 11 }
+    : { ear: 7, shoulder: 11, wrist: 15, hip: 23, knee: 25, heel: 29, otherHip: 24, otherShoulder: 12 };
+  let count = 0;
+  await new Promise((resolve) => {
+    const grab = () => {
+      if (video.ended || video.currentTime > video.duration - 0.04 || count > 240) {
+        resolve();
+        return;
+      }
+      const result = pose.detectForVideo(video, performance.now());
+      const marks = result.landmarks && result.landmarks[0];
+      const nose = point(marks, 0, width, height);
+      const ear = point(marks, lead.ear, width, height);
+      const shoulder = point(marks, lead.shoulder, width, height);
+      const otherShoulder = point(marks, lead.otherShoulder, width, height);
+      const wrist = point(marks, lead.wrist, width, height);
+      const hip = point(marks, lead.hip, width, height);
+      const otherHip = point(marks, lead.otherHip, width, height);
+      const knee = point(marks, lead.knee, width, height);
+      const heel = point(marks, lead.heel, width, height);
+      push(tracks.headX, Number.isFinite(nose[0]) ? (nose[0] * 2 + ear[0]) / 3 : ear[0]);
+      push(tracks.headY, Number.isFinite(nose[1]) ? (nose[1] * 2 + ear[1]) / 3 : ear[1]);
+      push(tracks.beltX, (hip[0] + otherHip[0]) / 2);
+      push(tracks.beltY, (hip[1] + otherHip[1]) / 2);
+      push(tracks.heelX, heel[0]);
+      push(tracks.heelY, heel[1]);
+      push(tracks.handX, wrist[0]);
+      push(tracks.handY, wrist[1]);
+      push(tracks.noseY, nose[1]);
+      push(tracks.shoulderX, (shoulder[0] + otherShoulder[0]) / 2);
+      push(tracks.shoulderY, (shoulder[1] + otherShoulder[1]) / 2);
+      push(tracks.hipX, (hip[0] + otherHip[0]) / 2);
+      push(tracks.hipY, (hip[1] + otherHip[1]) / 2);
+      push(tracks.kneeX, knee[0]);
+      push(tracks.kneeY, knee[1]);
+      push(tracks.wristX, wrist[0]);
+      push(tracks.wristY, wrist[1]);
+      tracks.times.push(video.currentTime);
+      count += 1;
+      if (count % 8 === 0) setStatus(`Reading the swing… ${count} frames`);
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
+      else requestAnimationFrame(grab);
+    };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
+    else requestAnimationFrame(grab);
+  });
+  return tracks;
+}
+
+function signedSeries(tracks) {
+  const early = tracks.heelX.slice(0, Math.max(3, Math.floor(tracks.heelX.length / 8)));
+  const late = tracks.heelX.slice(-Math.max(3, Math.floor(tracks.heelX.length / 5)));
+  const avg = (values) => {
+    const finite = values.filter(Number.isFinite);
+    return finite.length ? finite.reduce((sum, value) => sum + value, 0) / finite.length : 0;
+  };
+  const sign = avg(late) - avg(early) >= 0 ? 1 : -1;
+  const forward = (values) => values.map((value) => (Number.isFinite(value) ? value * sign : Number.NaN));
+  const spans = tracks.noseY.map((nose, i) => (Number.isFinite(nose) && Number.isFinite(tracks.heelY[i]) ? Math.abs(nose - tracks.heelY[i]) : Number.NaN)).filter(Number.isFinite);
+  spans.sort((a, b) => a - b);
+  const heightPx = spans.length ? spans[Math.floor(spans.length / 2)] : 1;
+  return {
+    heightPx,
+    series: {
+      head: forward(tracks.headX),
+      belt: forward(tracks.beltX),
+      foot: forward(tracks.heelX),
+      heel: forward(tracks.heelX),
+      heelY: tracks.heelY,
+      hand: forward(tracks.handX),
+      handY: tracks.handY,
+      noseY: tracks.noseY,
+      shoulder: forward(tracks.shoulderX),
+      shoulderY: tracks.shoulderY,
+      hip: forward(tracks.hipX),
+      hipY: tracks.hipY,
+      knee: forward(tracks.kneeX),
+      kneeY: tracks.kneeY,
+      wrist: forward(tracks.wristX),
+      wristY: tracks.wristY,
+      heelX: tracks.heelX,
+    },
+  };
+}
+
+async function analyzeClip(file) {
+  recordButton.classList.add("disabled");
+  const cameraInput = document.querySelector("#camera-file");
+  const photosInput = document.querySelector("#file");
+  cameraInput.disabled = true;
+  photosInput.disabled = true;
+  results.hidden = true;
+  setStatus("Opening the video…");
+  try {
+  await readClip(file, cameraInput, photosInput);
+  } catch (error) {
+    setStatus(error && error.message ? error.message : "That video didn't open.", true);
+    recordButton.classList.remove("disabled");
+    cameraInput.disabled = false;
+    photosInput.disabled = false;
+  }
+}
+
+async function readClip(file, cameraInput, photosInput) {
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentUrl = URL.createObjectURL(file);
+  stage.hidden = false;
+  playback.controls = false;
+  playback.src = currentUrl;
+  playback.muted = true;
+  await new Promise((resolve) => {
+    if (playback.readyState >= 1) resolve();
+    else playback.addEventListener("loadedmetadata", () => resolve(), { once: true });
+  });
+  fitCanvas();
+  await playback.play().catch(() => {});
+  const tracks = await framesFrom(playback);
+  playback.pause();
+  if (tracks.beltX.length < 8) {
+    setStatus("The hitter wasn't in enough of that clip.", true);
+    recordButton.classList.remove("disabled");
+    cameraInput.disabled = false;
+    photosInput.disabled = false;
+    return;
+  }
+  const built = signedSeries(tracks);
+  const events = detectEvents(built.series, built.heightPx);
+  const height = Number(document.querySelector("#height").value);
+  const fps = playback.duration && tracks.beltX.length ? tracks.beltX.length / playback.duration : 30;
+  const metrics = measure(built.series, events, null, fps, height || null);
+  drawing = { tracks, series: built.series, events, px: metrics.px_per_inch, fps, metrics };
+  playback.controls = false;
+  playback.currentTime = 0;
+  fitCanvas();
+  paintFrame();
+  if (!height) setStatus("Numbers are on the video. Enter a height and run it again if the inches are blank.");
+  else setStatus("Numbers are on the video. Tap Play to watch them.");
+  show(metrics);
+  recordButton.classList.remove("disabled");
+  cameraInput.disabled = false;
+  photosInput.disabled = false;
+}
+
+function takeClip(input) {
+  const file = input.files && input.files[0];
+  if (!file) {
+    setStatus("No video was selected.", true);
+    return;
+  }
+  setTimeout(() => {
+    input.value = "";
+  }, 0);
+  analyzeClip(file);
+}
+
+document.querySelector("#camera-file").addEventListener("change", (event) => takeClip(event.target));
+document.querySelector("#file").addEventListener("change", (event) => takeClip(event.target));
+
+function fitCanvas() {
+  if (!playback.videoWidth) return;
+  canvas.width = playback.videoWidth;
+  canvas.height = playback.videoHeight;
+  sizeFrame();
+  placeOverlay();
+}
+
+function sizeFrame() {
+  if (!playback.videoWidth) return;
+  const ratio = playback.videoWidth / playback.videoHeight;
+  if (stage.classList.contains("is-full")) {
+    const view = window.visualViewport;
+    const maxW = view ? view.width : window.innerWidth;
+    const maxH = (view ? view.height : window.innerHeight) - 88;
+    let width = maxW;
+    let height = width / ratio;
+    if (height > maxH) {
+      height = maxH;
+      width = height * ratio;
+    }
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+  } else {
+    frame.style.width = "";
+    frame.style.height = "";
+    frame.style.aspectRatio = "";
+  }
+}
+
+function placeOverlay() {
+  if (!playback.videoWidth) return;
+  const frameRect = frame.getBoundingClientRect();
+  const videoRect = playback.getBoundingClientRect();
+  if (!videoRect.width || !videoRect.height) return;
+  canvas.style.left = `${videoRect.left - frameRect.left}px`;
+  canvas.style.top = `${videoRect.top - frameRect.top}px`;
+  canvas.style.width = `${videoRect.width}px`;
+  canvas.style.height = `${videoRect.height}px`;
+}
+
+function frameAt(time) {
+  if (!drawing) return 0;
+  const times = drawing.tracks.times;
+  let index = 0;
+  for (let i = 0; i < times.length; i += 1) {
+    if (times[i] <= time + 0.03) index = i;
+    else break;
+  }
+  return index;
+}
+
+function middle(values) {
+  const finite = values.filter(Number.isFinite).sort((a, b) => a - b);
+  return finite.length ? finite[Math.floor(finite.length / 2)] : null;
+}
+
+function originAt(values, events) {
+  const start = events.first < 10 ? 0 : Math.max(0, events.first - 10);
+  return middle(values.slice(start, Math.max(start + 1, events.first)));
+}
+
+function inchText(values, originValue, index, px) {
+  if (!px || originValue == null || !Number.isFinite(values[index])) return "—";
+  const value = (values[index] - originValue) / px;
+  return `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+}
+
+function phaseName(index, events) {
+  if (index < events.first) return "SETUP";
+  if (index < events.load) return "GATHER";
+  if (index < events.heelDown) return "STRIDE";
+  if (index < events.downswing) return "PLANT";
+  if (index < events.contact) return "SWING";
+  if (index === events.contact) return "CONTACT";
+  return "FINISH";
+}
+
+function tiltAt(series, index) {
+  const dx = series.shoulder[index] - series.hip[index];
+  const dy = -(series.shoulderY[index] - series.hipY[index]);
+  if (![dx, dy].every(Number.isFinite)) return null;
+  return Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
+}
+
+function drawTrail(ctx, xs, ys, end, start, color) {
+  ctx.beginPath();
+  let moved = false;
+  for (let i = Math.max(0, start); i <= end; i += 1) {
+    if (!Number.isFinite(xs[i]) || !Number.isFinite(ys[i])) continue;
+    if (!moved) {
+      ctx.moveTo(xs[i], ys[i]);
+      moved = true;
+    } else ctx.lineTo(xs[i], ys[i]);
+  }
+  if (!moved) return;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, canvas.width / 420);
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
+function drawDot(ctx, x, y, color) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const radius = Math.max(6, canvas.width / 160);
+  ctx.beginPath();
+  ctx.fillStyle = "#0c0c0c";
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.fillStyle = color;
+  ctx.arc(x, y, Math.max(3, radius - 3), 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function grade(value, low, high, digits, unit) {
+  if (!Number.isFinite(value)) return null;
+  if (value >= low && value <= high) return { ok: true, text: "✓" };
+  const under = value < low;
+  const gap = under ? low - value : value - high;
+  return { ok: false, text: `${gap.toFixed(digits)}${unit} ${under ? "under" : "over"}` };
+}
+
+function row(text, gradeResult) {
+  return gradeResult ? { text, mark: gradeResult.text, ok: gradeResult.ok } : { text };
+}
+
+function drawBox(ctx, lines) {
+  const scale = Math.max(1, canvas.width / 1000);
+  ctx.font = `700 ${18 * scale}px sans-serif`;
+  ctx.textBaseline = "alphabetic";
+  let maxW = 0;
+  lines.forEach((line) => {
+    const text = typeof line === "string" ? line : line.text;
+    const extra = line && line.mark ? `  ${line.mark}` : "";
+    maxW = Math.max(maxW, ctx.measureText(text + extra).width);
+  });
+  const margin = 10 * scale;
+  const lineH = 24 * scale;
+  const boxW = maxW + margin * 2;
+  const boxH = margin * 2 + lines.length * lineH;
+  const x0 = Math.max(margin, canvas.width - boxW - margin);
+  const y0 = margin;
+  ctx.fillStyle = "rgba(8, 8, 8, 0.82)";
+  ctx.fillRect(x0, y0, boxW, boxH);
+  ctx.strokeStyle = "#ff5a1f";
+  ctx.lineWidth = Math.max(2, 2 * scale);
+  ctx.strokeRect(x0, y0, boxW, boxH);
+  lines.forEach((line, i) => {
+    const text = typeof line === "string" ? line : line.text;
+    const y = y0 + margin + (i + 0.8) * lineH;
+    ctx.fillStyle = i === 0 || i === lines.length - 1 ? "#ff5a1f" : "#f4f4f4";
+    ctx.fillText(text, x0 + margin, y);
+    if (line && line.mark) {
+      ctx.fillStyle = line.ok ? "#3ddc84" : "#ffb4a2";
+      ctx.fillText(`  ${line.mark}`, x0 + margin + ctx.measureText(text).width, y);
+    }
+  });
+}
+
+function paintFrame() {
+  if (!drawing || !canvas.width) return;
+  placeOverlay();
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const index = frameAt(playback.currentTime || 0);
+  const { tracks, series, events, px, fps, metrics } = drawing;
+  drawTrail(ctx, tracks.headX, tracks.headY, index, events.first, "#ff5a1f");
+  drawTrail(ctx, tracks.beltX, tracks.beltY, index, events.first, "#f5f5f5");
+  drawTrail(ctx, tracks.heelX, tracks.heelY, index, events.first, "#ff5a1f");
+  drawDot(ctx, tracks.headX[index], tracks.headY[index], "#ff5a1f");
+  drawDot(ctx, tracks.beltX[index], tracks.beltY[index], "#f5f5f5");
+  drawDot(ctx, tracks.heelX[index], tracks.heelY[index], "#ff5a1f");
+  const headOrigin = originAt(series.head, events);
+  const beltOrigin = originAt(series.belt, events);
+  const footOrigin = originAt(series.foot, events);
+  const headNow = px && headOrigin != null && Number.isFinite(series.head[index]) ? (series.head[index] - headOrigin) / px : null;
+  const lines = [
+    "EZ SWING",
+    row(`HEAD  ${inchText(series.head, headOrigin, index, px)}`, grade(headNow, -1, 1, 1, "")),
+    `BELT  ${inchText(series.belt, beltOrigin, index, px)}`,
+    `FOOT  ${inchText(series.foot, footOrigin, index, px)}`,
+  ];
+  if (index >= events.first) {
+    const stepAt = Math.min(index, events.heelDown);
+    lines.push(`STEP  ${inchText(series.foot, footOrigin, stepAt, px)}`);
+    const tilt = tiltAt(series, index);
+    lines.push(row(`TILT  ${tilt == null ? "—" : `${tilt > 0 ? "+" : ""}${tilt}`}`, grade(tilt, 10, 30, 0, "°")));
+  }
+  const clock = (later, earlier) => (fps > 0 ? Math.max(0, later - earlier) / fps : 0);
+  if (index < events.downswing) lines.push(`MOVE  ${clock(index, events.first).toFixed(2)}s`);
+  else if (index <= events.contact) lines.push(`SWING  ${clock(index, events.downswing).toFixed(2)}s`);
+  else lines.push(`TO CONTACT  ${clock(events.contact, events.downswing).toFixed(2)}s`);
+  const load = metrics && metrics.table && metrics.table.belt ? metrics.table.belt.load : null;
+  const stride = metrics ? metrics.stride_length : null;
+  const ttc = metrics ? metrics.time_to_contact : null;
+  if (Number.isFinite(load)) lines.push(row(`LOAD  ${load > 0 ? "+" : ""}${load.toFixed(1)}`, grade(load, -4, -1, 1, "")));
+  if (Number.isFinite(stride)) lines.push(row(`STRIDE  ${stride > 0 ? "+" : ""}${stride.toFixed(1)}`, grade(stride, 6, 14, 1, "")));
+  if (Number.isFinite(ttc)) lines.push(row(`TTC  ${ttc.toFixed(2)}s`, grade(ttc, 0.14, 0.18, 2, "s")));
+  lines.push(phaseName(index, events));
+  drawBox(ctx, lines);
+}
+
+function loop() {
+  paintFrame();
+  requestAnimationFrame(loop);
+}
+loop();
+
+const slowButton = document.querySelector("#slow");
+let slow = false;
+
+function playAt(rate, fromStart) {
+  slow = rate < 1;
+  slowButton.textContent = slow ? "Normal speed" : "Slow motion";
+  if (fromStart) playback.currentTime = 0;
+  playback.play().then(() => {
+    playback.playbackRate = rate;
+  }).catch(() => {});
+}
+
+document.querySelector("#play").addEventListener("click", () => {
+  if (playback.paused) playAt(slow ? 0.25 : 1, false);
+  else playback.pause();
+});
+
+document.querySelector("#replay").addEventListener("click", () => {
+  playAt(slow ? 0.25 : 1, true);
+});
+
+slowButton.addEventListener("click", () => {
+  playAt(slow ? 1 : 0.25, true);
+});
+
+const fullButton = document.querySelector("#full");
+const frame = document.querySelector(".frame");
+
+function fitFull() {
+  if (!playback.videoWidth) return;
+  sizeFrame();
+  placeOverlay();
+}
+
+function exitFull() {
+  stage.classList.remove("is-full");
+  frame.style.width = "";
+  frame.style.height = "";
+  fullButton.textContent = "Full screen";
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+async function enterFull() {
+  stage.classList.add("is-full");
+  fullButton.textContent = "Exit";
+  fitFull();
+  const request = stage.requestFullscreen || stage.webkitRequestFullscreen;
+  if (request) {
+    try { await request.call(stage); } catch { /* The page still fills the screen. */ }
+  }
+}
+
+fullButton.addEventListener("click", () => {
+  if (stage.classList.contains("is-full")) exitFull();
+  else enterFull();
+});
+
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && stage.classList.contains("is-full")) exitFull();
+});
+window.addEventListener("resize", fitFull);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", fitFull);
