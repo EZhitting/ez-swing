@@ -2,7 +2,7 @@ import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.js";
 import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
 import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
-import { athletes, clipsFor, newId, saveAthlete, saveClip } from "./library.js";
+import { athletes, clipsFor, deleteClip, newId, saveAthlete, saveClip } from "./library.js";
 import { bestOnDay, dayKey, labelDay, verdict } from "./compare.js";
 
 const status = document.querySelector("#status");
@@ -602,7 +602,7 @@ async function renderLibrary() {
     const clips = await clipsFor(athlete.id);
     const rows = clips.map((clip) => {
       const when = new Date(clip.created).toLocaleString();
-      return `<div class="clip"><span>${when}</span><button type="button" data-clip="${clip.id}">Open</button></div>`;
+      return `<div class="clip"><span>${when}</span><button type="button" data-clip="${clip.id}">Open</button><button type="button" class="delete" data-delete="${clip.id}">Delete</button></div>`;
     }).join("");
     const picture = athlete.thumb ? `<img alt="" src="${athlete.thumb}">` : "";
     const safeName = athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -611,6 +611,13 @@ async function renderLibrary() {
   root.innerHTML = blocks.join("");
   root.querySelectorAll("button[data-clip]").forEach((button) => {
     button.addEventListener("click", () => openSaved(button.dataset.clip, saved));
+  });
+  root.querySelectorAll("button[data-delete]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!confirm("Delete this video from the folder?")) return;
+      await deleteClip(button.dataset.delete);
+      await renderLibrary();
+    });
   });
   await fillCompare(saved);
 }
@@ -656,8 +663,12 @@ document.querySelector("#compare-form").addEventListener("submit", async (event)
   const leftKey = document.querySelector("#compare-a").value;
   const rightKey = document.querySelector("#compare-b").value;
   const verdictLine = document.querySelector("#compare-verdict");
-  if (!athleteId || !leftKey || !rightKey) {
-    verdictLine.textContent = "Pick an athlete and two dates.";
+  if (!athleteId) {
+    verdictLine.textContent = "Save a swing to an athlete first. Then compare two dates.";
+    return;
+  }
+  if (!leftKey || !rightKey) {
+    verdictLine.textContent = "Pick two dates.";
     return;
   }
   const clips = await clipsFor(athleteId);

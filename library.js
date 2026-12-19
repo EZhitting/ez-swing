@@ -50,6 +50,16 @@ export async function saveAthlete(athlete) {
   return athlete;
 }
 
+export async function deleteClip(clipId) {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const request = store(db, "clips", "readwrite").delete(clipId);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+  db.close();
+}
+
 export async function saveClip(clip) {
   const db = await openDb();
   await new Promise((resolve, reject) => {

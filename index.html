@@ -74,7 +74,9 @@
     .folder { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
     .folder header { display: flex; gap: 10px; align-items: center; }
     .folder img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #000; }
-    .clip { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .clip { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+    .clip span { flex: 1; }
+    .clip .delete { background: #2c333d; color: #f4f4f4; }
     #athlete-box { margin-top: 12px; }
     #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden] { display: none; }
     #compare-form { display: grid; gap: 8px; margin-top: 10px; }
@@ -97,6 +99,38 @@
     <p class="lede">Runs on this phone. Record a swing, or pick one from Photos. The numbers stay here.</p>
   </header>
   <main>
+    <section class="results" id="library">
+      <h2>Athletes</h2>
+      <p class="hint">These folders stay on this phone. Open a swing, delete a video, or compare two dates.</p>
+      <div id="folders"></div>
+      <h2>Compare dates</h2>
+      <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
+      <form id="compare-form">
+        <label>Athlete
+          <select id="compare-athlete"></select>
+        </label>
+        <label>First date
+          <input id="compare-a" type="date">
+        </label>
+        <label>Second date
+          <input id="compare-b" type="date">
+        </label>
+        <button type="submit" id="compare-go">Compare</button>
+      </form>
+      <p id="compare-verdict" class="plain"></p>
+      <div class="side-by-side" id="compare-view" hidden>
+        <div class="compare-col">
+          <h3 id="compare-left-title"></h3>
+          <video id="compare-left" playsinline controls></video>
+          <div id="compare-left-nums"></div>
+        </div>
+        <div class="compare-col">
+          <h3 id="compare-right-title"></h3>
+          <video id="compare-right" playsinline controls></video>
+          <div id="compare-right-nums"></div>
+        </div>
+      </div>
+    </section>
     <section class="setup">
       <div class="grid">
         <label>Hitter
@@ -154,40 +188,23 @@
         <p id="answer" class="plain"></p>
       </section>
     </section>
-    <section class="results" id="library">
-      <h2>Athletes</h2>
-      <p class="hint">Videos stay on this phone, in a folder for each athlete. The face match is a helper. Check the name, especially on an open-side clip where the face is sideways.</p>
-      <div id="folders"></div>
-      <h2>Compare dates</h2>
-      <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
-      <form id="compare-form">
-        <label>Athlete
-          <select id="compare-athlete"></select>
-        </label>
-        <label>First date
-          <input id="compare-a" type="date">
-        </label>
-        <label>Second date
-          <input id="compare-b" type="date">
-        </label>
-        <button type="submit" id="compare-go">Compare</button>
-      </form>
-      <p id="compare-verdict" class="plain"></p>
-      <div class="side-by-side" id="compare-view" hidden>
-        <div class="compare-col">
-          <h3 id="compare-left-title"></h3>
-          <video id="compare-left" playsinline controls></video>
-          <div id="compare-left-nums"></div>
-        </div>
-        <div class="compare-col">
-          <h3 id="compare-right-title"></h3>
-          <video id="compare-right" playsinline controls></video>
-          <div id="compare-right-nums"></div>
-        </div>
-      </div>
-    </section>
   </main>
-  <script type="module" src="./phone.js?v=22"></script>
+  <script>
+    (async () => {
+      const version = "23";
+      if (localStorage.getItem("ez-swing-version") === version) return;
+      localStorage.setItem("ez-swing-version", version);
+      if (!("serviceWorker" in navigator)) return;
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((reg) => reg.unregister()));
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((key) => caches.delete(key)));
+      }
+      if (regs.length) location.reload();
+    })();
+  </script>
+  <script type="module" src="./phone.js?v=23"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});
