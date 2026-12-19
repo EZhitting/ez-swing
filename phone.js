@@ -401,6 +401,11 @@ function drawBox(ctx, lines) {
   });
 }
 
+function clearOverlay() {
+  if (!canvas.width || !canvas.height) return;
+  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+}
+
 function paintFrame() {
   if (!drawing || !canvas.width) return;
   placeOverlay();
@@ -581,7 +586,13 @@ document.querySelector("#save-athlete").addEventListener("click", async () => {
 
 async function renderLibrary() {
   const root = document.querySelector("#folders");
-  const saved = await athletes();
+  let saved = [];
+  try {
+    saved = await athletes();
+  } catch {
+    root.innerHTML = `<p class="plain">The athlete folders could not be opened on this phone.</p>`;
+    return;
+  }
   if (!saved.length) {
     root.innerHTML = `<p class="plain">No athlete folders yet. Run a swing, then save it with a name.</p>`;
     return;
@@ -668,14 +679,45 @@ async function openSaved(clipId, saved) {
     lastFile = clip.video;
     lastMetrics = clip.metrics;
     stage.hidden = false;
-    playback.src = currentUrl;
-    playback.currentTime = 0;
     drawing = null;
+    clearOverlay();
+    playback.pause();
+    playback.src = currentUrl;
+    playback.load();
+    await new Promise((resolve) => playback.addEventListener("loadedmetadata", () => resolve(), { once: true }));
+    fitCanvas();
+    clearOverlay();
     if (clip.metrics) show(clip.metrics);
-    setStatus(`Opened a swing from ${athlete.name}.`);
+    setStatus(`Opening ${athlete.name}'s swing…`);
     stage.scrollIntoView({ behavior: "smooth", block: "start" });
+    try {
+      await model();
+      const tracks = await framesFrom(playback);
+      if (tracks.beltX.length >= 8) {
+        const built = signedSeries(tracks);
+        const events = detectEvents(built.series, built.heightPx);
+        const fps = playback.duration && tracks.beltX.length ? tracks.beltX.length / playback.duration : 30;
+        drawing = {
+          tracks,
+          series: built.series,
+          events,
+          px: clip.metrics && clip.metrics.px_per_inch,
+          fps,
+          metrics: clip.metrics,
+        };
+        playback.currentTime = 0;
+        fitCanvas();
+        paintFrame();
+      }
+      setStatus(`Opened a swing from ${athlete.name}.`);
+    } catch {
+      drawing = null;
+      clearOverlay();
+      setStatus(`Opened a swing from ${athlete.name}. The lines could not be drawn on this clip.`);
+    }
     return;
   }
 }
 
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 renderLibrary();
