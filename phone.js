@@ -4,7 +4,7 @@ import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
 import { athletes, clipsFor, deleteClip, newId, saveAthlete, saveClip } from "./library.js";
 import { bestOnDay, dayKey, labelDay, verdict } from "./compare.js";
-import { askGrok, readKey, saveKey, swingContext } from "./grok.js?v=24";
+import { askGrok, readKey, saveKey } from "./grok.js?v=25";
 
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -40,7 +40,6 @@ function show(metrics) {
   results.hidden = false;
   document.querySelector("#read").innerHTML = looks(metrics).map(card).join("");
   document.querySelector("#ranges").innerHTML = rangeLines(metrics).map(card).join("");
-  refreshGrokContext().catch(() => {});
   stage.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -600,7 +599,6 @@ async function renderLibrary() {
   if (!saved.length) {
     root.innerHTML = `<p class="plain">No athlete folders yet. Run a swing, then save it with a name.</p>`;
     document.querySelector("#compare-athlete").innerHTML = "";
-    await refreshGrokContext();
     return;
   }
   const blocks = [];
@@ -626,7 +624,6 @@ async function renderLibrary() {
     });
   });
   await fillCompare(saved);
-  await refreshGrokContext();
 }
 
 async function fillCompare(saved) {
@@ -662,7 +659,6 @@ function showSide(prefix, key, picked) {
 document.querySelector("#compare-athlete").addEventListener("change", async () => {
   const saved = await athletes();
   await fillCompare(saved);
-  await refreshGrokContext();
 });
 
 document.querySelector("#compare-form").addEventListener("submit", async (event) => {
@@ -686,7 +682,6 @@ document.querySelector("#compare-form").addEventListener("submit", async (event)
   document.querySelector("#compare-view").hidden = false;
   showSide("left", leftKey, left);
   showSide("right", rightKey, right);
-  await refreshGrokContext();
 });
 
 function escapeHtml(value) {
@@ -699,48 +694,11 @@ function setGrokStatus(text, isError = false) {
   line.classList.toggle("error", isError);
 }
 
-async function refreshGrokContext() {
-  const select = document.querySelector("#compare-athlete");
-  const athleteId = select.value;
-  const athleteName = select.selectedOptions[0] ? select.selectedOptions[0].textContent : "";
-  const clips = athleteId ? await clipsFor(athleteId) : [];
-  document.querySelector("#grok-context").value = swingContext({
-    hand: document.querySelector("#hand").value,
-    height: document.querySelector("#height").value,
-    metrics: lastMetrics,
-    rangeLines,
-    looks,
-    athleteName,
-    clips,
-    compareNote: document.querySelector("#compare-verdict").textContent.trim(),
-  });
-}
-
 function addGrokLine(kind, text) {
   const log = document.querySelector("#grok-log");
   log.insertAdjacentHTML("beforeend", `<p class="${kind}">${escapeHtml(text)}</p>`);
   log.lastElementChild.scrollIntoView({ block: "nearest" });
 }
-
-document.querySelector("#grok-refresh").addEventListener("click", () => {
-  refreshGrokContext().then(() => setGrokStatus("Context updated from this swing and athlete.")).catch(() => {
-    setGrokStatus("The context could not be updated.", true);
-  });
-});
-
-document.querySelector("#grok-copy").addEventListener("click", async () => {
-  const context = document.querySelector("#grok-context").value.trim();
-  if (!context) {
-    setGrokStatus("Add some context first.", true);
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(context);
-    setGrokStatus("Context copied. You can paste it into Grok.");
-  } catch {
-    setGrokStatus("Copy did not work on this phone. Select the context and copy it.", true);
-  }
-});
 
 document.querySelector("#grok-key-row").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -763,17 +721,12 @@ document.querySelector("#grok-form").addEventListener("submit", async (event) =>
     setGrokStatus("Save a Grok API key first. It stays on this phone.", true);
     return;
   }
-  let context = document.querySelector("#grok-context").value.trim();
-  if (!context) {
-    await refreshGrokContext();
-    context = document.querySelector("#grok-context").value.trim();
-  }
   grokBusy = true;
   addGrokLine("you", question);
   document.querySelector("#grok-question").value = "";
-  setGrokStatus("Grok is reading the context…");
+  setGrokStatus("Grok is answering…");
   try {
-    const reply = await askGrok(key, grokHistory, context, question);
+    const reply = await askGrok(key, grokHistory, question);
     grokHistory.push({ role: "user", content: question }, { role: "assistant", content: reply });
     addGrokLine("grok", reply);
     setGrokStatus("");
@@ -837,4 +790,3 @@ async function openSaved(clipId, saved) {
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 renderLibrary();
-refreshGrokContext().catch(() => {});

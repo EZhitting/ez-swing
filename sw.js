@@ -1,4 +1,4 @@
-const CACHE = "ez-swing-phone-v8";
+const CACHE = "ez-swing-phone-v9";
 const FILES = [
   "./",
   "./index.html",

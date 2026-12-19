@@ -80,19 +80,7 @@
     #athlete-box { margin-top: 12px; }
     #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden] { display: none; }
     #compare-form, #grok-key-row { display: grid; gap: 8px; margin-top: 10px; }
-    #compare-go, #grok-save, #grok-refresh, #grok-copy, #grok-send { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
-    #grok-context {
-      width: 100%;
-      min-height: 120px;
-      margin-top: 8px;
-      font: inherit;
-      color: var(--ink);
-      background: #16181d;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 8px 10px;
-    }
-    #grok-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    #compare-go, #grok-save, #grok-send { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
     #grok-log { display: grid; gap: 8px; margin-top: 12px; }
     #grok-log p { margin: 0; padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; }
     #grok-log .you { background: #16181d; }
@@ -208,14 +196,7 @@
         </div>
       </div>
       <h2>Talk to Grok</h2>
-      <p class="hint">Give Grok the swing, the athlete, and anything else you want it to know. Then ask a question.</p>
-      <label>Context
-        <textarea id="grok-context" maxlength="4000" placeholder="This swing, this athlete, or anything else Grok should know."></textarea>
-      </label>
-      <div id="grok-actions">
-        <button type="button" id="grok-refresh">Use this swing and athlete</button>
-        <button type="button" id="grok-copy">Copy context</button>
-      </div>
+      <p class="hint">Tell Grok the context yourself, then ask.</p>
       <form id="grok-key-row">
         <label>Grok API key
           <input id="grok-key" type="password" autocomplete="off" placeholder="Stays on this phone">
@@ -225,7 +206,7 @@
       <p class="hint">The key stays on this phone. Get one at console.x.ai if you do not have it yet.</p>
       <div id="grok-log"></div>
       <form id="grok-form">
-        <input id="grok-question" type="text" maxlength="400" placeholder="Ask Grok about this swing">
+        <input id="grok-question" type="text" maxlength="2000" placeholder="Tell Grok the context, then ask">
         <button type="submit" id="grok-send">Send</button>
       </form>
       <p id="grok-status" class="plain"></p>
@@ -233,7 +214,7 @@
   </main>
   <script>
     (async () => {
-      const version = "24";
+      const version = "25";
       if (localStorage.getItem("ez-swing-version") === version) return;
       localStorage.setItem("ez-swing-version", version);
       if (!("serviceWorker" in navigator)) return;
@@ -246,7 +227,7 @@
       if (regs.length) location.reload();
     })();
   </script>
-  <script type="module" src="./phone.js?v=24"></script>
+  <script type="module" src="./phone.js?v=25"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});
