@@ -1,11 +1,15 @@
-const CACHE = "ez-swing-phone-v2";
+const CACHE = "ez-swing-phone-v4";
 const FILES = [
   "./",
   "./index.html",
   "./phone.html",
   "./phone.js",
   "./swing-math.js",
+  "./coach.js",
+  "./faces.js",
+  "./library.js",
   "./app.css",
+  "./app.css?v=15",
   "./manifest.webmanifest",
   "./vendor/vision_bundle.js",
   "./vendor/vision_wasm_internal.js",
@@ -13,6 +17,8 @@ const FILES = [
   "./vendor/vision_wasm_nosimd_internal.js",
   "./vendor/vision_wasm_nosimd_internal.wasm",
   "./vendor/pose_landmarker_lite.task",
+  "./vendor/face_landmarker.task",
+  "./vendor/blaze_face_short_range.tflite",
 ];
 
 self.addEventListener("install", (event) => {

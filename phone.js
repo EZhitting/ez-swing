@@ -1,5 +1,8 @@
 import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.js";
 import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
+import { answer } from "./coach.js";
+import { bestMatch, readFace } from "./faces.js?v=19";
+import { athletes, clipsFor, newId, saveAthlete, saveClip } from "./library.js";
 
 const status = document.querySelector("#status");
 const results = document.querySelector("#results");
@@ -11,6 +14,10 @@ const recordButton = document.querySelector("#record");
 let landmarker = null;
 let currentUrl = null;
 let drawing = null;
+let lastMetrics = null;
+let lastFile = null;
+let pendingFace = null;
+let poseStamp = 0;
 
 function setStatus(text, isError = false) {
   status.textContent = text;
@@ -73,50 +80,47 @@ async function framesFrom(video) {
   const lead = document.querySelector("#hand").value === "L"
     ? { ear: 8, shoulder: 12, wrist: 16, hip: 24, knee: 26, heel: 30, otherHip: 23, otherShoulder: 11 }
     : { ear: 7, shoulder: 11, wrist: 15, hip: 23, knee: 25, heel: 29, otherHip: 24, otherShoulder: 12 };
-  let count = 0;
-  await new Promise((resolve) => {
-    const grab = () => {
-      if (video.ended || video.currentTime > video.duration - 0.04 || count > 240) {
-        resolve();
-        return;
-      }
-      const result = pose.detectForVideo(video, performance.now());
-      const marks = result.landmarks && result.landmarks[0];
-      const nose = point(marks, 0, width, height);
-      const ear = point(marks, lead.ear, width, height);
-      const shoulder = point(marks, lead.shoulder, width, height);
-      const otherShoulder = point(marks, lead.otherShoulder, width, height);
-      const wrist = point(marks, lead.wrist, width, height);
-      const hip = point(marks, lead.hip, width, height);
-      const otherHip = point(marks, lead.otherHip, width, height);
-      const knee = point(marks, lead.knee, width, height);
-      const heel = point(marks, lead.heel, width, height);
-      push(tracks.headX, Number.isFinite(nose[0]) ? (nose[0] * 2 + ear[0]) / 3 : ear[0]);
-      push(tracks.headY, Number.isFinite(nose[1]) ? (nose[1] * 2 + ear[1]) / 3 : ear[1]);
-      push(tracks.beltX, (hip[0] + otherHip[0]) / 2);
-      push(tracks.beltY, (hip[1] + otherHip[1]) / 2);
-      push(tracks.heelX, heel[0]);
-      push(tracks.heelY, heel[1]);
-      push(tracks.handX, wrist[0]);
-      push(tracks.handY, wrist[1]);
-      push(tracks.noseY, nose[1]);
-      push(tracks.shoulderX, (shoulder[0] + otherShoulder[0]) / 2);
-      push(tracks.shoulderY, (shoulder[1] + otherShoulder[1]) / 2);
-      push(tracks.hipX, (hip[0] + otherHip[0]) / 2);
-      push(tracks.hipY, (hip[1] + otherHip[1]) / 2);
-      push(tracks.kneeX, knee[0]);
-      push(tracks.kneeY, knee[1]);
-      push(tracks.wristX, wrist[0]);
-      push(tracks.wristY, wrist[1]);
-      tracks.times.push(video.currentTime);
-      count += 1;
-      if (count % 8 === 0) setStatus(`Reading the swing… ${count} frames`);
-      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
-      else requestAnimationFrame(grab);
-    };
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(grab);
-    else requestAnimationFrame(grab);
-  });
+  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  const count = Math.min(120, Math.max(16, Math.round(duration * 24)));
+  video.pause();
+  for (let i = 0; i < count; i += 1) {
+    const time = count === 1 ? 0 : Math.min(Math.max(0, duration - 0.04), (duration - 0.04) * (i / (count - 1)));
+    if (Math.abs(video.currentTime - time) > 0.01) {
+      video.currentTime = time;
+      await new Promise((resolve) => video.addEventListener("seeked", () => resolve(), { once: true }));
+    }
+    poseStamp += 1;
+    const result = pose.detectForVideo(video, poseStamp);
+    const marks = result.landmarks && result.landmarks[0];
+    const nose = point(marks, 0, width, height);
+    const ear = point(marks, lead.ear, width, height);
+    const shoulder = point(marks, lead.shoulder, width, height);
+    const otherShoulder = point(marks, lead.otherShoulder, width, height);
+    const wrist = point(marks, lead.wrist, width, height);
+    const hip = point(marks, lead.hip, width, height);
+    const otherHip = point(marks, lead.otherHip, width, height);
+    const knee = point(marks, lead.knee, width, height);
+    const heel = point(marks, lead.heel, width, height);
+    push(tracks.headX, Number.isFinite(nose[0]) ? (nose[0] * 2 + ear[0]) / 3 : ear[0]);
+    push(tracks.headY, Number.isFinite(nose[1]) ? (nose[1] * 2 + ear[1]) / 3 : ear[1]);
+    push(tracks.beltX, (hip[0] + otherHip[0]) / 2);
+    push(tracks.beltY, (hip[1] + otherHip[1]) / 2);
+    push(tracks.heelX, heel[0]);
+    push(tracks.heelY, heel[1]);
+    push(tracks.handX, wrist[0]);
+    push(tracks.handY, wrist[1]);
+    push(tracks.noseY, nose[1]);
+    push(tracks.shoulderX, (shoulder[0] + otherShoulder[0]) / 2);
+    push(tracks.shoulderY, (shoulder[1] + otherShoulder[1]) / 2);
+    push(tracks.hipX, (hip[0] + otherHip[0]) / 2);
+    push(tracks.hipY, (hip[1] + otherHip[1]) / 2);
+    push(tracks.kneeX, knee[0]);
+    push(tracks.kneeY, knee[1]);
+    push(tracks.wristX, wrist[0]);
+    push(tracks.wristY, wrist[1]);
+    tracks.times.push(video.currentTime);
+    if (i % 8 === 0) setStatus(`Reading the swing… ${i + 1} of ${count}`);
+  }
   return tracks;
 }
 
@@ -175,18 +179,22 @@ async function analyzeClip(file) {
 }
 
 async function readClip(file, cameraInput, photosInput) {
+  lastFile = file;
   if (currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl = URL.createObjectURL(file);
   stage.hidden = false;
   playback.controls = false;
   playback.src = currentUrl;
   playback.muted = true;
-  await new Promise((resolve) => {
-    if (playback.readyState >= 1) resolve();
-    else playback.addEventListener("loadedmetadata", () => resolve(), { once: true });
-  });
+  playback.load();
+  await new Promise((resolve) => playback.addEventListener("loadedmetadata", () => resolve(), { once: true }));
   fitCanvas();
-  await playback.play().catch(() => {});
+  await model();
+  playback.pause();
+  if (playback.currentTime > 0.01) {
+    playback.currentTime = 0;
+    await new Promise((resolve) => playback.addEventListener("seeked", () => resolve(), { once: true }));
+  }
   const tracks = await framesFrom(playback);
   playback.pause();
   if (tracks.beltX.length < 8) {
@@ -201,6 +209,7 @@ async function readClip(file, cameraInput, photosInput) {
   const height = Number(document.querySelector("#height").value);
   const fps = playback.duration && tracks.beltX.length ? tracks.beltX.length / playback.duration : 30;
   const metrics = measure(built.series, events, null, fps, height || null);
+  lastMetrics = metrics;
   drawing = { tracks, series: built.series, events, px: metrics.px_per_inch, fps, metrics };
   playback.controls = false;
   playback.currentTime = 0;
@@ -209,6 +218,8 @@ async function readClip(file, cameraInput, photosInput) {
   if (!height) setStatus("Numbers are on the video. Enter a height and run it again if the inches are blank.");
   else setStatus("Numbers are on the video. Tap Play to watch them.");
   show(metrics);
+  document.querySelector("#answer").textContent = "";
+  await offerAthlete();
   recordButton.classList.remove("disabled");
   cameraInput.disabled = false;
   photosInput.disabled = false;
@@ -500,3 +511,115 @@ document.addEventListener("fullscreenchange", () => {
 });
 window.addEventListener("resize", fitFull);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", fitFull);
+
+document.querySelector("#ask").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = document.querySelector("#question").value.trim() || "What can I do to fix those things?";
+  document.querySelector("#answer").textContent = answer(lastMetrics, question);
+});
+
+async function offerAthlete() {
+  const box = document.querySelector("#athlete-box");
+  const note = document.querySelector("#athlete-note");
+  const nameInput = document.querySelector("#athlete-name");
+  box.hidden = false;
+  nameInput.value = "";
+  pendingFace = null;
+  note.textContent = "Looking for the athlete…";
+  try {
+    pendingFace = await readFace(playback);
+  } catch {
+    pendingFace = null;
+  }
+  paintFrame();
+  const saved = await athletes();
+  if (pendingFace) {
+    const match = bestMatch(pendingFace.descriptor, saved);
+    if (match && match.sure) {
+      nameInput.value = match.athlete.name;
+      note.textContent = `This looks like ${match.athlete.name}. Check the name, then save the video to that folder.`;
+      return;
+    }
+    if (match) {
+      nameInput.value = match.athlete.name;
+      note.textContent = `This might be ${match.athlete.name}. If that is wrong, type the right name.`;
+      return;
+    }
+    note.textContent = "I can see a face, but this athlete is new. Type the name and save the video.";
+    return;
+  }
+  note.textContent = "The face was hard to see on this clip. Type the athlete's name and save the video.";
+}
+
+document.querySelector("#save-athlete").addEventListener("click", async () => {
+  const name = document.querySelector("#athlete-name").value.trim();
+  if (!name || !lastFile) {
+    setStatus("Type the athlete's name before saving.", true);
+    return;
+  }
+  const saved = await athletes();
+  let athlete = saved.find((row) => row.name.toLowerCase() === name.toLowerCase());
+  if (!athlete) {
+    athlete = { id: newId(), name, descriptor: pendingFace ? pendingFace.descriptor : null, thumb: pendingFace ? pendingFace.thumb : "" };
+  } else if (pendingFace) {
+    athlete.descriptor = pendingFace.descriptor;
+    if (pendingFace.thumb) athlete.thumb = pendingFace.thumb;
+  }
+  await saveAthlete(athlete);
+  await saveClip({
+    id: newId(),
+    athleteId: athlete.id,
+    created: Date.now(),
+    video: lastFile,
+    metrics: lastMetrics,
+  });
+  document.querySelector("#athlete-box").hidden = true;
+  setStatus(`Saved to ${athlete.name}.`);
+  await renderLibrary();
+});
+
+async function renderLibrary() {
+  const root = document.querySelector("#folders");
+  const saved = await athletes();
+  if (!saved.length) {
+    root.innerHTML = `<p class="plain">No athlete folders yet. Run a swing, then save it with a name.</p>`;
+    return;
+  }
+  const blocks = [];
+  for (const athlete of saved) {
+    const clips = await clipsFor(athlete.id);
+    const rows = clips.map((clip) => {
+      const when = new Date(clip.created).toLocaleString();
+      return `<div class="clip"><span>${when}</span><button type="button" data-clip="${clip.id}">Open</button></div>`;
+    }).join("");
+    const picture = athlete.thumb ? `<img alt="" src="${athlete.thumb}">` : "";
+    const safeName = athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    blocks.push(`<article class="folder"><header>${picture}<strong>${safeName}</strong></header>${rows || "<p class='plain'>No videos yet.</p>"}</article>`);
+  }
+  root.innerHTML = blocks.join("");
+  root.querySelectorAll("button[data-clip]").forEach((button) => {
+    button.addEventListener("click", () => openSaved(button.dataset.clip, saved));
+  });
+}
+
+async function openSaved(clipId, saved) {
+  for (const athlete of saved) {
+    const clips = await clipsFor(athlete.id);
+    const clip = clips.find((row) => row.id === clipId);
+    if (!clip) continue;
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    currentUrl = URL.createObjectURL(clip.video);
+    lastFile = clip.video;
+    lastMetrics = clip.metrics;
+    stage.hidden = false;
+    playback.src = currentUrl;
+    playback.currentTime = 0;
+    drawing = null;
+    if (clip.metrics) show(clip.metrics);
+    setStatus(`Opened a swing from ${athlete.name}.`);
+    stage.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+}
+
+renderLibrary();

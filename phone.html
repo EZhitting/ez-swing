@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="EZ Swing">
   <meta name="theme-color" content="#16181d">
   <title>EZ Swing</title>
-  <link rel="stylesheet" href="./app.css?v=14">
+  <link rel="stylesheet" href="./app.css?v=15">
   <link rel="manifest" href="./manifest.webmanifest">
   <style>
     body { padding-bottom: 32px; }
@@ -67,6 +67,16 @@
     .stage.is-full .frame video { margin: 0; height: 100%; object-fit: fill; }
     #live { width: 100%; border-radius: 12px; background: #000; margin-top: 12px; }
     #live[hidden], .stage[hidden] { display: none; }
+    #ask { display: flex; gap: 8px; margin-top: 10px; }
+    #ask input { flex: 1; }
+    #ask button, .folder button, #save-athlete { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    #answer { margin-top: 10px; }
+    .folder { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+    .folder header { display: flex; gap: 10px; align-items: center; }
+    .folder img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #000; }
+    .clip { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    #athlete-box { margin-top: 12px; }
+    #athlete-box[hidden], #coach[hidden], #library[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -112,15 +122,36 @@
         </div>
       </div>
       <p id="status" class="status"></p>
+      <div id="athlete-box" hidden>
+        <p id="athlete-note"></p>
+        <label>Athlete name
+          <input id="athlete-name" type="text" maxlength="40" placeholder="Name">
+        </label>
+        <button type="button" id="save-athlete">Save to this athlete</button>
+      </div>
     </section>
     <section class="results" id="results" hidden>
       <h2>Five things to look for</h2>
       <div id="read"></div>
       <h2>Good numbers</h2>
       <div id="ranges"></div>
+      <section id="coach">
+        <h2>Ask what to fix</h2>
+        <p class="hint">Ask about this swing. The answer uses these numbers.</p>
+        <form id="ask">
+          <input id="question" type="text" maxlength="120" placeholder="What can I do to fix those things?">
+          <button type="submit">Ask</button>
+        </form>
+        <p id="answer" class="plain"></p>
+      </section>
+    </section>
+    <section class="results" id="library">
+      <h2>Athletes</h2>
+      <p class="hint">Videos stay on this phone, in a folder for each athlete. The face match is a helper. Check the name, especially on an open-side clip where the face is sideways.</p>
+      <div id="folders"></div>
     </section>
   </main>
-  <script type="module" src="./phone.js?v=14"></script>
+  <script type="module" src="./phone.js?v=20"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
