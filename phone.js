@@ -3,7 +3,7 @@ import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
 import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
 import { athletes, clipsFor, deleteClip, newId, saveAthlete, saveClip } from "./library.js";
-import { bestOnDay, dayKey, labelDay, verdict } from "./compare.js";
+import { bestOnDay, dayKey, labelDay, referenceCompare, verdict } from "./compare.js";
 import { askGrok, checkKey, cleanKey, readKey, saveKey } from "./grok.js?v=26";
 
 const status = document.querySelector("#status");
@@ -541,7 +541,7 @@ async function offerAthlete() {
     pendingFace = null;
   }
   paintFrame();
-  const saved = await athletes();
+  const saved = (await athletes()).filter((row) => row.kind !== "reference");
   if (pendingFace) {
     const match = bestMatch(pendingFace.descriptor, saved);
     if (match && match.sure) {
@@ -568,8 +568,12 @@ document.querySelector("#save-athlete").addEventListener("click", async () => {
   }
   const saved = await athletes();
   let athlete = saved.find((row) => row.name.toLowerCase() === name.toLowerCase());
+  if (athlete && athlete.kind === "reference") {
+    setStatus("That name is a reference swing. Use Save as reference swing, or type your hitter's name.", true);
+    return;
+  }
   if (!athlete) {
-    athlete = { id: newId(), name, descriptor: pendingFace ? pendingFace.descriptor : null, thumb: pendingFace ? pendingFace.thumb : "" };
+    athlete = { id: newId(), name, kind: "athlete", descriptor: pendingFace ? pendingFace.descriptor : null, thumb: pendingFace ? pendingFace.thumb : "" };
   } else if (pendingFace) {
     athlete.descriptor = pendingFace.descriptor;
     if (pendingFace.thumb) athlete.thumb = pendingFace.thumb;
@@ -587,6 +591,34 @@ document.querySelector("#save-athlete").addEventListener("click", async () => {
   await renderLibrary();
 });
 
+document.querySelector("#save-reference").addEventListener("click", async () => {
+  const name = document.querySelector("#athlete-name").value.trim();
+  if (!name || !lastFile || !lastMetrics) {
+    setStatus("Type a name for the reference swing before saving.", true);
+    return;
+  }
+  const saved = await athletes();
+  let athlete = saved.find((row) => row.name.toLowerCase() === name.toLowerCase());
+  if (athlete && athlete.kind !== "reference") {
+    setStatus("That name is already one of your hitters. Use a different name for the reference.", true);
+    return;
+  }
+  if (!athlete) {
+    athlete = { id: newId(), name, kind: "reference", descriptor: null, thumb: pendingFace ? pendingFace.thumb : "" };
+  }
+  await saveAthlete(athlete);
+  await saveClip({
+    id: newId(),
+    athleteId: athlete.id,
+    created: Date.now(),
+    video: lastFile,
+    metrics: lastMetrics,
+  });
+  document.querySelector("#athlete-box").hidden = true;
+  setStatus(`Saved ${athlete.name} as a reference swing.`);
+  await renderLibrary();
+});
+
 async function renderLibrary() {
   const root = document.querySelector("#folders");
   let saved = [];
@@ -596,23 +628,40 @@ async function renderLibrary() {
     root.innerHTML = `<p class="plain">The athlete folders could not be opened on this phone.</p>`;
     return;
   }
-  if (!saved.length) {
+  const players = saved.filter((row) => row.kind !== "reference");
+  const references = saved.filter((row) => row.kind === "reference");
+  if (!players.length) {
     root.innerHTML = `<p class="plain">No athlete folders yet. Run a swing, then save it with a name.</p>`;
     document.querySelector("#compare-athlete").innerHTML = "";
-    return;
+  } else {
+    root.innerHTML = await folderHtml(players);
+    bindFolderButtons(root, saved);
   }
+  const referenceRoot = document.querySelector("#references");
+  referenceRoot.innerHTML = references.length
+    ? await folderHtml(references)
+    : `<p class="plain">No reference swings yet. Run a model swing, type a name, and tap Save as reference swing.</p>`;
+  bindFolderButtons(referenceRoot, saved);
+  await fillCompare(players);
+  await fillReference(players, references);
+}
+
+async function folderHtml(rows) {
   const blocks = [];
-  for (const athlete of saved) {
+  for (const athlete of rows) {
     const clips = await clipsFor(athlete.id);
-    const rows = clips.map((clip) => {
+    const clipRows = clips.map((clip) => {
       const when = new Date(clip.created).toLocaleString();
       return `<div class="clip"><span>${when}</span><button type="button" data-clip="${clip.id}">Open</button><button type="button" class="delete" data-delete="${clip.id}">Delete</button></div>`;
     }).join("");
     const picture = athlete.thumb ? `<img alt="" src="${athlete.thumb}">` : "";
     const safeName = athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    blocks.push(`<article class="folder"><header>${picture}<strong>${safeName}</strong></header>${rows || "<p class='plain'>No videos yet.</p>"}</article>`);
+    blocks.push(`<article class="folder"><header>${picture}<strong>${safeName}</strong></header>${clipRows || "<p class='plain'>No videos yet.</p>"}</article>`);
   }
-  root.innerHTML = blocks.join("");
+  return blocks.join("");
+}
+
+function bindFolderButtons(root, saved) {
   root.querySelectorAll("button[data-clip]").forEach((button) => {
     button.addEventListener("click", () => openSaved(button.dataset.clip, saved));
   });
@@ -623,7 +672,6 @@ async function renderLibrary() {
       await renderLibrary();
     });
   });
-  await fillCompare(saved);
 }
 
 async function fillCompare(saved) {
@@ -639,6 +687,36 @@ async function fillCompare(saved) {
     document.querySelector("#compare-b").value = days[days.length - 1];
     document.querySelector("#compare-a").value = days[Math.max(0, days.length - 2)];
   }
+}
+
+async function fillReference(players, references) {
+  const athleteSelect = document.querySelector("#reference-athlete");
+  const mineSelect = document.querySelector("#reference-mine");
+  const refSelect = document.querySelector("#reference-clip");
+  const currentAthlete = athleteSelect.value;
+  athleteSelect.innerHTML = players.map((athlete) => `<option value="${athlete.id}">${athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</option>`).join("");
+  if (players.some((athlete) => athlete.id === currentAthlete)) athleteSelect.value = currentAthlete;
+  const mineClips = athleteSelect.value ? await clipsFor(athleteSelect.value) : [];
+  mineSelect.innerHTML = mineClips.map((clip) => `<option value="${clip.id}">${new Date(clip.created).toLocaleString()}</option>`).join("");
+  const refOptions = [];
+  for (const athlete of references) {
+    const clips = await clipsFor(athlete.id);
+    for (const clip of clips) {
+      const safe = athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+      refOptions.push(`<option value="${clip.id}">${safe} · ${new Date(clip.created).toLocaleString()}</option>`);
+    }
+  }
+  refSelect.innerHTML = refOptions.join("");
+}
+
+async function clipById(clipId) {
+  const saved = await athletes();
+  for (const athlete of saved) {
+    const clips = await clipsFor(athlete.id);
+    const clip = clips.find((row) => row.id === clipId);
+    if (clip) return { athlete, clip };
+  }
+  return null;
 }
 
 function showSide(prefix, key, picked) {
@@ -682,6 +760,30 @@ document.querySelector("#compare-form").addEventListener("submit", async (event)
   document.querySelector("#compare-view").hidden = false;
   showSide("left", leftKey, left);
   showSide("right", rightKey, right);
+});
+
+document.querySelector("#reference-athlete").addEventListener("change", async () => {
+  const saved = await athletes();
+  await fillReference(saved.filter((row) => row.kind !== "reference"), saved.filter((row) => row.kind === "reference"));
+});
+
+document.querySelector("#reference-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const lines = document.querySelector("#reference-lines");
+  const mine = await clipById(document.querySelector("#reference-mine").value);
+  const reference = await clipById(document.querySelector("#reference-clip").value);
+  if (!mine || !reference) {
+    lines.innerHTML = `<p class="plain">Save your hitter's swing and a reference swing first.</p>`;
+    document.querySelector("#reference-view").hidden = true;
+    return;
+  }
+  const rows = referenceCompare(mine.athlete.name, mine.clip.metrics, reference.athlete.name, reference.clip.metrics);
+  lines.innerHTML = rows.map((row) => `<p class="plain">${escapeHtml(row)}</p>`).join("");
+  document.querySelector("#reference-view").hidden = false;
+  document.querySelector("#reference-left-title").textContent = mine.athlete.name;
+  document.querySelector("#reference-right-title").textContent = reference.athlete.name;
+  document.querySelector("#reference-left").src = URL.createObjectURL(mine.clip.video);
+  document.querySelector("#reference-right").src = URL.createObjectURL(reference.clip.video);
 });
 
 function escapeHtml(value) {

@@ -78,9 +78,11 @@
     .clip span { flex: 1; }
     .clip .delete { background: #2c333d; color: #f4f4f4; }
     #athlete-box { margin-top: 12px; }
-    #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden] { display: none; }
-    #compare-form, #grok-key-row { display: grid; gap: 8px; margin-top: 10px; }
-    #compare-go, #grok-save, #grok-send { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    #athlete-box[hidden], #coach[hidden], #library[hidden], #compare-view[hidden], #reference-view[hidden] { display: none; }
+    #compare-form, #reference-form, #grok-key-row { display: grid; gap: 8px; margin-top: 10px; }
+    #compare-go, #reference-go, #grok-save, #grok-send, #save-reference { background: var(--orange); color: var(--orange-ink); border: 0; font-weight: 700; padding: 10px 12px; }
+    #save-reference { margin-top: 8px; }
+    #reference-lines p { margin: 8px 0; }
     #grok-log { display: grid; gap: 8px; margin-top: 12px; }
     #grok-log p { margin: 0; padding: 10px 12px; border-radius: 10px; white-space: pre-wrap; }
     #grok-log .you { background: #16181d; }
@@ -147,6 +149,7 @@
           <input id="athlete-name" type="text" maxlength="40" placeholder="Name">
         </label>
         <button type="button" id="save-athlete">Save to this athlete</button>
+        <button type="button" id="save-reference">Save as reference swing</button>
       </div>
     </section>
     <section class="results" id="results" hidden>
@@ -168,6 +171,9 @@
       <h2>Athletes</h2>
       <p class="hint">These folders stay on this phone. Open a swing, delete a video, or compare two dates.</p>
       <div id="folders"></div>
+      <h2>Reference swings</h2>
+      <p class="hint">Save an MLB or model swing here. Then compare it with your hitter.</p>
+      <div id="references"></div>
       <h2>Compare dates</h2>
       <p class="hint">Pick an athlete and two dates. The better swing from each date is shown side by side.</p>
       <form id="compare-form">
@@ -195,6 +201,31 @@
           <div id="compare-right-nums"></div>
         </div>
       </div>
+      <h2>Compare to a reference</h2>
+      <p class="hint">Pick your hitter and a reference swing. The head line shows how far each head moved.</p>
+      <form id="reference-form">
+        <label>Your athlete
+          <select id="reference-athlete"></select>
+        </label>
+        <label>Your swing
+          <select id="reference-mine"></select>
+        </label>
+        <label>Reference swing
+          <select id="reference-clip"></select>
+        </label>
+        <button type="submit" id="reference-go">Show the difference</button>
+      </form>
+      <div id="reference-lines"></div>
+      <div class="side-by-side" id="reference-view" hidden>
+        <div class="compare-col">
+          <h3 id="reference-left-title"></h3>
+          <video id="reference-left" playsinline controls></video>
+        </div>
+        <div class="compare-col">
+          <h3 id="reference-right-title"></h3>
+          <video id="reference-right" playsinline controls></video>
+        </div>
+      </div>
       <h2>Talk to Grok</h2>
       <p class="hint">Tell Grok the context yourself, then ask.</p>
       <form id="grok-key-row">
@@ -215,7 +246,7 @@
   </main>
   <script>
     (async () => {
-      const version = "26";
+      const version = "27";
       if (localStorage.getItem("ez-swing-version") === version) return;
       localStorage.setItem("ez-swing-version", version);
       if (!("serviceWorker" in navigator)) return;
@@ -228,7 +259,7 @@
       if (regs.length) location.reload();
     })();
   </script>
-  <script type="module" src="./phone.js?v=26"></script>
+  <script type="module" src="./phone.js?v=27"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});
