@@ -73,6 +73,8 @@
     #answer { margin-top: 10px; }
     .folder { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
     .folder header { display: flex; gap: 10px; align-items: center; }
+    .folder header strong { flex: 1; }
+    .folder header .delete { background: #2c333d; color: #f4f4f4; margin-left: auto; }
     .folder img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #000; }
     .clip { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
     .clip span { flex: 1; }
@@ -246,7 +248,7 @@
   </main>
   <script>
     (async () => {
-      const version = "27";
+      const version = "28";
       if (localStorage.getItem("ez-swing-version") === version) return;
       localStorage.setItem("ez-swing-version", version);
       if (!("serviceWorker" in navigator)) return;
@@ -259,7 +261,7 @@
       if (regs.length) location.reload();
     })();
   </script>
-  <script type="module" src="./phone.js?v=27"></script>
+  <script type="module" src="./phone.js?v=28"></script>
   <script>
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((registration) => registration.update()).catch(() => {});

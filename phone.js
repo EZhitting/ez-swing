@@ -2,7 +2,7 @@ import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.js";
 import { detectEvents, looks, measure, rangeLines } from "./swing-math.js";
 import { answer } from "./coach.js";
 import { bestMatch, readFace } from "./faces.js?v=19";
-import { athletes, clipsFor, deleteClip, newId, saveAthlete, saveClip } from "./library.js";
+import { athletes, clipsFor, deleteAthlete, deleteClip, newId, saveAthlete, saveClip } from "./library.js?v=28";
 import { bestOnDay, dayKey, labelDay, referenceCompare, verdict } from "./compare.js";
 import { askGrok, checkKey, cleanKey, readKey, saveKey } from "./grok.js?v=26";
 
@@ -639,14 +639,14 @@ async function renderLibrary() {
   }
   const referenceRoot = document.querySelector("#references");
   referenceRoot.innerHTML = references.length
-    ? await folderHtml(references)
+    ? await folderHtml(references, true)
     : `<p class="plain">No reference swings yet. Run a model swing, type a name, and tap Save as reference swing.</p>`;
   bindFolderButtons(referenceRoot, saved);
   await fillCompare(players);
   await fillReference(players, references);
 }
 
-async function folderHtml(rows) {
+async function folderHtml(rows, canDeleteHitter = false) {
   const blocks = [];
   for (const athlete of rows) {
     const clips = await clipsFor(athlete.id);
@@ -656,7 +656,8 @@ async function folderHtml(rows) {
     }).join("");
     const picture = athlete.thumb ? `<img alt="" src="${athlete.thumb}">` : "";
     const safeName = athlete.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    blocks.push(`<article class="folder"><header>${picture}<strong>${safeName}</strong></header>${clipRows || "<p class='plain'>No videos yet.</p>"}</article>`);
+    const remove = canDeleteHitter ? `<button type="button" class="delete" data-delete-hitter="${athlete.id}">Delete hitter</button>` : "";
+    blocks.push(`<article class="folder"><header>${picture}<strong>${safeName}</strong>${remove}</header>${clipRows || "<p class='plain'>No videos yet.</p>"}</article>`);
   }
   return blocks.join("");
 }
@@ -669,6 +670,13 @@ function bindFolderButtons(root, saved) {
     button.addEventListener("click", async () => {
       if (!confirm("Delete this video from the folder?")) return;
       await deleteClip(button.dataset.delete);
+      await renderLibrary();
+    });
+  });
+  root.querySelectorAll("button[data-delete-hitter]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!confirm("Delete this reference hitter and every swing in the folder?")) return;
+      await deleteAthlete(button.dataset.deleteHitter);
       await renderLibrary();
     });
   });
